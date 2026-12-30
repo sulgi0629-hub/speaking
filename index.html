@@ -192,7 +192,17 @@
     const DAILY_COUNT = 3;
     const LISTEN_REPEAT = 10; // 한 문장 10회 듣기
     const SPEAK_REPEAT = 5;   // 한 문장 5회 따라 말하기
+    const LISTEN_GAP_MS = 3000; // 듣기 사이 3초 여백
+    const SPEAK_GAP_MS = 1000;  // 말하기 회차 사이 1초 여백
     const PASS_SCORE = 90;    // 통과 기준 점수 90점
+
+    function getCapPlugin(name) {
+      try {
+        return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null;
+      } catch (e) {
+        return null;
+      }
+    }
 
     const STORAGE_KEY = "eng_1000_progress_v3";
     const DAILY_KEY = "eng_1000_daily_v3";
@@ -243,18 +253,47 @@
       }
     }
 
-    function speakText(text, rate = 0.95, lang = "en-US", onEnd = null) {
-      if (!("speechSynthesis" in window)) { if (onEnd) onEnd(); return; }
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = lang;
-      u.rate = rate;
-      const v = pickVoice(lang);
-      if (v) u.voice = v;
-      u.pitch = lang.toLowerCase().startsWith("ko") ? 1.08 : 0.92;
-      u.onend = () => { if (onEnd) onEnd(); };
-      u.onerror = () => { if (onEnd) onEnd(); };
-      window.speechSynthesis.speak(u);
+    async function speakText(text, rate = 0.95, lang = "en-US", onEnd = null) {
+      const done = () => { if (onEnd) onEnd(); };
+      const nativeTTS = getCapPlugin("TextToSpeech");
+      if (nativeTTS) {
+        try {
+          await nativeTTS.speak({
+            text: String(text || ""),
+            lang: lang,
+            rate: rate,
+            pitch: lang.toLowerCase().startsWith("ko") ? 1.08 : 0.92,
+            volume: 1.0,
+            category: "ambient"
+          });
+          done();
+          return;
+        } catch (e) {
+          console.warn("Native TTS fallback:", e);
+        }
+      }
+
+      try {
+        if (!("speechSynthesis" in window)) {
+          setTimeout(done, 1500);
+          return;
+        }
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = lang;
+        u.rate = rate;
+        const v = pickVoice(lang);
+        if (v) u.voice = v;
+        u.pitch = lang.toLowerCase().startsWith("ko") ? 1.08 : 0.92;
+        let finished = false;
+        const finish = () => { if (!finished) { finished = true; done(); } };
+        u.onend = finish;
+        u.onerror = finish;
+        setTimeout(finish, Math.max(2500, String(text || "").length * 140));
+        window.speechSynthesis.speak(u);
+      } catch (e) {
+        setTimeout(done, 1500);
+      }
     }
 
     function speakAsync(text, lang = "en-US", rate = 0.95) {
@@ -503,31 +542,75 @@
       if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
     }
 
-    function listenOnceAsync() {
+    async function listenOnceAsync() {
+      if (!loopActive) return "";
+      const nativeSR = getCapPlugin("SpeechRecognition");
+      if (nativeSR) {
+        try {
+          const perm = await nativeSR.checkPermissions();
+          if (perm.speechRecognition !== "granted") {
+            const req = await nativeSR.requestPermissions();
+            if (req.speechRecognition !== "granted") {
+              showToast("마이크 권한을 허용해 주세요.");
+              return "";
+            }
+          }
+          const result = await nativeSR.start({
+            language: "en-US",
+            maxResults: 1,
+            prompt: "영어로 따라 말해 주세요",
+            partialResults: false,
+            popup: false
+          });
+          if (result && result.matches && result.matches.length > 0) {
+            return String(result.matches[0] || "");
+          }
+          return "";
+        } catch (e) {
+          console.warn("Native STT error:", e);
+          return "";
+        }
+      }
+
       return new Promise((resolve) => {
-        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR || !loopActive) return resolve("");
-        const rec = new SR();
-        rec.lang = "en-US";
-        rec.interimResults = false;
-        rec.maxAlternatives = 1;
-        let done = false;
-        recognition = rec;
-        rec.onresult = (e) => { if (!done) { done = true; resolve(e.results[0][0].transcript); } };
-        rec.onerror = () => { if (!done) { done = true; resolve(""); } };
-        rec.onend = () => { if (!done) { done = true; resolve(""); } recognition = null; };
-        rec.start();
+        try {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR || !loopActive) return resolve("");
+          const rec = new SR();
+          rec.lang = "en-US";
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          let done = false;
+          recognition = rec;
+          rec.onresult = (e) => { if (!done) { done = true; resolve(e.results[0][0].transcript); } };
+          rec.onerror = () => { if (!done) { done = true; resolve(""); } };
+          rec.onend = () => { if (!done) { done = true; resolve(""); } recognition = null; };
+          rec.start();
+        } catch (e) {
+          console.warn("Web STT error:", e);
+          resolve("");
+        }
       });
     }
 
     function stopAllLoops() {
       loopActive = false;
       driveActive = false;
-      window.speechSynthesis.cancel();
+      try {
+        const nativeTTS = getCapPlugin("TextToSpeech");
+        if (nativeTTS) nativeTTS.stop().catch(() => {});
+      } catch (e) {}
+      try {
+        const nativeSR = getCapPlugin("SpeechRecognition");
+        if (nativeSR) nativeSR.stop().catch(() => {});
+      } catch (e) {}
+      try {
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      } catch (e) {}
       if (recognition) { try { recognition.stop(); } catch (e) {} recognition = null; }
       stopRec();
       $("btn-center-mic").classList.remove("recording");
-      if (wakeLock) { wakeLock.release(); wakeLock = null; }
+      if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
     }
 
     async function runSpeakRound(item, roundLabel) {
@@ -552,7 +635,7 @@
           $("active-status").textContent = `${roundLabel} ${i}/${SPEAK_REPEAT} · 인식 안 됨`;
           await speakAsync("음성이 잘 들리지 않았어요. 다시 말해주세요.", "ko-KR", 1.0);
         }
-        if (i < SPEAK_REPEAT) await waitMs(500);
+        if (i < SPEAK_REPEAT) await waitMs(SPEAK_GAP_MS);
       }
 
       if (audioChunks.length && gasCfg.url) {
@@ -577,7 +660,7 @@
         setDial((i / LISTEN_REPEAT) * 100, `듣기 ${i}/${LISTEN_REPEAT}`);
         await speakAsync(item.eng, "en-US", rate);
         if (!loopActive) return;
-        if (i < LISTEN_REPEAT) await waitMs(650);
+        if (i < LISTEN_REPEAT) await waitMs(LISTEN_GAP_MS);
       }
 
       // 2. 1차 5회 따라 말하기
