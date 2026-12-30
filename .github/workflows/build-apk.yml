@@ -27,11 +27,39 @@ jobs:
           cp -r css data www/
           if [ -d "assets" ]; then cp -r assets www/; fi
 
-      - name: Install Capacitor & build Android project
+      - name: Install Capacitor & Native TTS/STT Plugins
         run: |
-          npm install
+          npm install --legacy-peer-deps
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
+
+      - name: Add RECORD_AUDIO Permissions to AndroidManifest.xml
+        run: |
+          python3 - << 'EOF'
+          import os
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest_path):
+              with open(manifest_path, "r", encoding="utf-8") as f:
+                  xml = f.read()
+              perms = [
+                  '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+                  '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+                  '<uses-permission android:name="android.permission.BLUETOOTH" />',
+                  '<uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />',
+                  '<uses-permission android:name="android.permission.INTERNET" />',
+              ]
+              add_lines = [p for p in perms if p not in xml]
+              if add_lines:
+                  insert = "\n    " + "\n    ".join(add_lines) + "\n"
+                  xml = xml.replace("<application", insert + "    <application", 1)
+                  with open(manifest_path, "w", encoding="utf-8") as f:
+                      f.write(xml)
+                  print("Injected permissions:", len(add_lines))
+              else:
+                  print("Permissions already present.")
+          else:
+              print("Manifest not found:", manifest_path)
+          EOF
 
       - name: Apply Custom App Icon
         run: |
