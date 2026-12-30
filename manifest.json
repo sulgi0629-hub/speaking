@@ -1,0 +1,9 @@
+{
+  "name": "1000문장 영어회화",
+  "short_name": "1000영어",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f2f7fa",
+  "theme_color": "#114b5f",
+  "icons": []
+}

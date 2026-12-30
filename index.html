@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f2f7fa" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.json" />
+  <title>1000문장 영어회화</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 1. 메인 학습 홈 화면 -->
+    <section id="view-home">
+      <header class="top-header">
+        <div class="header-pill">
+          <span class="header-title">1000문장 영어회화</span>
+          <span id="streak-pill" class="streak-pill">🔥 0일 연속</span>
+        </div>
+        <button id="btn-open-settings" class="circle-icon-btn" title="AI 설정">⚙</button>
+      </header>
+
+      <div class="shortcut-row">
+        <button class="shortcut-card active" data-shortcut="today">
+          <span class="shortcut-icon">📖</span>
+          <span class="shortcut-label">오늘의 문장</span>
+        </button>
+        <button class="shortcut-card" data-shortcut="prev">
+          <span class="shortcut-icon">↻</span>
+          <span class="shortcut-label">전일 복습</span>
+        </button>
+        <button class="shortcut-card" data-shortcut="all">
+          <span class="shortcut-icon">🌐</span>
+          <span class="shortcut-label">자유 학습</span>
+        </button>
+      </div>
+
+      <div class="section-row">
+        <div class="section-title-wrap">
+          <h2 class="section-title">오늘의 학습</h2>
+          <span id="daily-count-badge" class="count-badge">06</span>
+        </div>
+        <button class="text-link" id="btn-go-all">전체보기 ›</button>
+      </div>
+
+      <div id="sentence-grid" class="sentence-grid"></div>
+    </section>
+
+    <!-- 2. 운전 모드 · 발음 분석 화면 -->
+    <section id="view-analyze" class="hidden">
+      <header class="analyze-header">
+        <button id="btn-back-home" class="circle-icon-btn">‹</button>
+        <h2 class="analyze-title">운전 모드 · 발음 분석</h2>
+        <button id="btn-open-settings-2" class="circle-icon-btn">⚙</button>
+      </header>
+
+      <div class="filter-pills">
+        <button class="f-pill" data-afilter="prev">전일 복습</button>
+        <button class="f-pill active" data-afilter="today">오늘의 문장</button>
+        <button class="f-pill" data-afilter="all">전체</button>
+      </div>
+
+      <div class="active-sentence-box">
+        <div id="active-eng" class="active-eng">I'm on my way.</div>
+        <div id="active-kor" class="active-kor">지금 가는 중이야.</div>
+        <div id="active-status" class="active-status">마이크를 눌러 10회 듣고 5회 말하기 시작</div>
+      </div>
+
+      <div class="center-mic-wrap">
+        <button id="btn-center-mic" class="center-mic-btn" title="10회 듣기 → 5회 말하기">🎤</button>
+      </div>
+
+      <div class="dial-wrap">
+        <div id="score-dial" class="score-dial" style="--pct: 90;">
+          <div class="score-dial-inner">
+            <div id="dial-score" class="dial-score">90<small>점</small></div>
+            <div id="dial-label" class="dial-label">통과 기준 90점</div>
+            <div class="dial-sub">0 - 100</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="coaching-card">
+        <div class="coaching-left">
+          <div class="coaching-icon">🧠</div>
+          <div>
+            <div class="coaching-title">Gemini AI 발음 코칭 (한글 여성 음성)</div>
+            <div id="coaching-text" class="coaching-text">지적된 발음과 이유를 음성으로 읽어드립니다.</div>
+          </div>
+        </div>
+        <button id="btn-play-voice" class="play-circle-btn" title="내 목소리 듣기">▶</button>
+      </div>
+
+      <div class="mode-segment">
+        <button class="seg-item" data-speed="slow">느리게</button>
+        <button class="seg-item active" data-speed="normal">보통</button>
+        <button class="seg-item" data-speed="drive">운전모드</button>
+      </div>
+    </section>
+
+    <!-- 3. 복습함 탭 -->
+    <section id="view-review" class="hidden">
+      <header class="top-header">
+        <div class="header-pill"><span class="header-title">복습함 (90점 미만 · 내일 예약)</span></div>
+      </header>
+      <div id="review-list"></div>
+    </section>
+
+    <!-- 4. 전체 문장 탭 -->
+    <section id="view-all" class="hidden">
+      <header class="top-header">
+        <div class="header-pill">
+          <span class="header-title">전체 문장</span>
+          <span id="all-progress-pill" class="streak-pill" style="background:#d1fae5;color:#059669;">완료 0 / 1000</span>
+        </div>
+      </header>
+      <div class="all-mode-toggle">
+        <button class="all-mode-btn active" data-allmode="category">분야별 보기</button>
+        <button class="all-mode-btn" data-allmode="daily">일별 보기 (Day 1~334)</button>
+      </div>
+      <div id="all-cat-chips" class="all-cat-chips"></div>
+      <div id="all-list"></div>
+    </section>
+  </div>
+
+  <!-- 하단 플로팅 곡선 내비게이션 -->
+  <div class="bottom-nav-wrap">
+    <nav class="bottom-nav">
+      <button class="nav-tab active" data-tab="home">
+        <span class="ico">📖</span><span>학습하기</span>
+      </button>
+      <button class="nav-tab" data-tab="analyze">
+        <span class="ico">🚗</span><span>운전모드</span>
+      </button>
+      <div class="nav-fab-slot">
+        <button id="btn-fab-mic" class="nav-fab" title="10회 듣고 5회 말하기">🎤</button>
+      </div>
+      <button class="nav-tab" data-tab="review">
+        <span class="ico">↻</span><span>복습함</span>
+      </button>
+      <button class="nav-tab" data-tab="all">
+        <span class="ico">☰</span><span>전체 문장</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 설정 모달 -->
+  <div id="settings-modal" class="modal hidden">
+    <div class="modal-box">
+      <h3>⚙ Gemini AI 정밀 발음 교정 설정</h3>
+      <label>Google Apps Script 웹 앱 URL (/exec)</label>
+      <input id="input-gas-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+      <label>보안 토큰 (API_TOKEN)</label>
+      <input id="input-gas-token" type="password" placeholder="Apps Script에 등록한 토큰" />
+      <div class="modal-actions">
+        <button id="btn-close-settings" class="btn-soft">닫기</button>
+        <button id="btn-save-settings" class="btn-primary">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="data/sentences.js"></script>
+  <script src="data/sentences_01_part2.js"></script>
+  <script src="data/sentences_02.js"></script>
+  <script src="data/sentences_02_part2.js"></script>
+  <script src="data/sentences_03.js"></script>
+  <script src="data/sentences_03_part2.js"></script>
+  <script src="data/sentences_04.js"></script>
+  <script src="data/sentences_04_part2.js"></script>
+  <script src="data/sentences_05.js"></script>
+  <script src="data/sentences_05_part2.js"></script>
+  <script>
+    const ALL_SENTENCES = [
+      ...(typeof SENTENCES !== "undefined" ? SENTENCES : []),
+      ...(typeof SENTENCES_101_200 !== "undefined" ? SENTENCES_101_200 : []),
+      ...(typeof SENTENCES_201_300 !== "undefined" ? SENTENCES_201_300 : []),
+      ...(typeof SENTENCES_301_400 !== "undefined" ? SENTENCES_301_400 : []),
+      ...(typeof SENTENCES_401_500 !== "undefined" ? SENTENCES_401_500 : []),
+      ...(typeof SENTENCES_501_600 !== "undefined" ? SENTENCES_501_600 : []),
+      ...(typeof SENTENCES_601_700 !== "undefined" ? SENTENCES_601_700 : []),
+      ...(typeof SENTENCES_701_800 !== "undefined" ? SENTENCES_701_800 : []),
+      ...(typeof SENTENCES_801_900 !== "undefined" ? SENTENCES_801_900 : []),
+      ...(typeof SENTENCES_901_1000 !== "undefined" ? SENTENCES_901_1000 : [])
+    ];
+    const $ = (id) => document.getElementById(id);
+
+    const DAILY_COUNT = 3;
+    const LISTEN_REPEAT = 10; // 한 문장 10회 듣기
+    const SPEAK_REPEAT = 5;   // 한 문장 5회 따라 말하기
+    const PASS_SCORE = 90;    // 통과 기준 점수 90점
+
+    const STORAGE_KEY = "eng_1000_progress_v3";
+    const DAILY_KEY = "eng_1000_daily_v3";
+    const RETRY_KEY = "eng_1000_retry_tomorrow_v1";
+    const GAS_KEY = "eng_1000_gas_cfg_v1";
+
+    let statusMap = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    let retryQueue = JSON.parse(localStorage.getItem(RETRY_KEY) || "{}");
+    let gasCfg = JSON.parse(localStorage.getItem(GAS_KEY) || '{"url":"","token":""}');
+
+    let currentFilter = "today";
+    let currentIndex = 0;
+    let speedMode = "normal";
+    let driveActive = false;
+    let loopActive = false;
+    let recognition = null;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recordedUrl = null;
+    let wakeLock = null;
+    let cachedVoices = [];
+
+    function loadVoices() {
+      if (!("speechSynthesis" in window)) return;
+      cachedVoices = window.speechSynthesis.getVoices() || [];
+    }
+    if ("speechSynthesis" in window) {
+      loadVoices();
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    // 영어(남성 원어민) / 한글(밝고 또렷한 여성) 음성 자동 분리
+    function pickVoice(lang) {
+      if (!cachedVoices.length) loadVoices();
+      const isKo = lang.toLowerCase().startsWith("ko");
+      if (isKo) {
+        const koVoices = cachedVoices.filter((v) => v.lang.toLowerCase().startsWith("ko"));
+        const preferred = koVoices.find((v) =>
+          /female|woman|yuna|sora|jiyoung|heami|seoyeon|sunhi|여성|여자/i.test(v.name)
+        );
+        return preferred || koVoices[0] || null;
+      } else {
+        const enVoices = cachedVoices.filter((v) => v.lang.toLowerCase().startsWith("en-us") || v.lang.toLowerCase().startsWith("en"));
+        const preferred = enVoices.find((v) =>
+          /male|man|alex|daniel|fred|david|mark|google us english|aaron|guy|남성|남자/i.test(v.name)
+        );
+        return preferred || enVoices[0] || null;
+      }
+    }
+
+    function speakText(text, rate = 0.95, lang = "en-US", onEnd = null) {
+      if (!("speechSynthesis" in window)) { if (onEnd) onEnd(); return; }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang;
+      u.rate = rate;
+      const v = pickVoice(lang);
+      if (v) u.voice = v;
+      u.pitch = lang.toLowerCase().startsWith("ko") ? 1.08 : 0.92;
+      u.onend = () => { if (onEnd) onEnd(); };
+      u.onerror = () => { if (onEnd) onEnd(); };
+      window.speechSynthesis.speak(u);
+    }
+
+    function speakAsync(text, lang = "en-US", rate = 0.95) {
+      return new Promise((r) => speakText(text, rate, lang, r));
+    }
+
+    function waitMs(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.add("hidden"), 2200);
+    }
+
+    function getDateOffsetStr(days = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function getTodayStr() { return getDateOffsetStr(0); }
+
+    function scheduleRetryTomorrow(id) {
+      retryQueue[id] = getDateOffsetStr(1);
+      localStorage.setItem(RETRY_KEY, JSON.stringify(retryQueue));
+      statusMap[id] = "review";
+      saveProgress();
+    }
+
+    function clearRetry(id) {
+      if (retryQueue[id]) {
+        delete retryQueue[id];
+        localStorage.setItem(RETRY_KEY, JSON.stringify(retryQueue));
+      }
+    }
+
+    function getDueRetryItems() {
+      const today = getTodayStr();
+      return ALL_SENTENCES
+        .filter((s) => retryQueue[s.id] && retryQueue[s.id] <= today)
+        .map((s) => ({ ...s, _tag: "prev", _retry: true }));
+    }
+
+    function getDailyState() {
+      const today = getTodayStr();
+      let st = JSON.parse(localStorage.getItem(DAILY_KEY) || "null");
+      if (!st) {
+        st = { startDate: today, dayNum: 1, streak: 0, lastDoneDate: "" };
+      } else {
+        const diff = Math.floor((new Date(today) - new Date(st.startDate)) / 86400000) + 1;
+        st.dayNum = Math.max(1, diff);
+      }
+      localStorage.setItem(DAILY_KEY, JSON.stringify(st));
+      return st;
+    }
+
+    function getDailyBundle() {
+      const { dayNum } = getDailyState();
+      const total = ALL_SENTENCES.length;
+      if (!total) return { prevList: [], todayList: [], combined: [] };
+
+      const tStart = ((dayNum - 1) * DAILY_COUNT) % total;
+      const todayList = Array.from({ length: Math.min(DAILY_COUNT, total) }, (_, i) => ({
+        ...ALL_SENTENCES[(tStart + i) % total], _tag: "today"
+      }));
+
+      const dueRetries = getDueRetryItems();
+      const prevMap = new Map();
+      dueRetries.forEach((it) => prevMap.set(it.id, it));
+
+      if (dayNum > 1) {
+        const pStart = ((dayNum - 2) * DAILY_COUNT) % total;
+        for (let i = 0; i < Math.min(DAILY_COUNT, total); i++) {
+          const item = ALL_SENTENCES[(pStart + i) % total];
+          if (!prevMap.has(item.id)) prevMap.set(item.id, { ...item, _tag: "prev" });
+        }
+      }
+      const prevList = [...prevMap.values()];
+      return { prevList, todayList, combined: [...prevList, ...todayList] };
+    }
+
+    function getActiveList() {
+      const b = getDailyBundle();
+      if (currentFilter === "prev") return b.prevList;
+      if (currentFilter === "today") return b.todayList;
+      return ALL_SENTENCES;
+    }
+
+    function saveProgress() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(statusMap));
+      const mastered = Object.values(statusMap).filter((v) => v === "mastered").length;
+      $("all-progress-pill").textContent = `완료 ${mastered} / ${ALL_SENTENCES.length}`;
+      const st = getDailyState();
+      $("streak-pill").textContent = `🔥 ${st.streak}일 연속`;
+    }
+
+    function renderHomeGrid() {
+      const bundle = getDailyBundle();
+      let list = bundle.todayList;
+      let sectionTitle = "오늘의 학습";
+
+      if (currentFilter === "prev") {
+        list = bundle.prevList;
+        sectionTitle = "전일 복습";
+      } else if (currentFilter === "all") {
+        list = ALL_SENTENCES;
+        sectionTitle = "자유 학습 (전체)";
+      }
+
+      document.querySelector(".section-title").textContent = sectionTitle;
+      $("daily-count-badge").textContent = String(list.length).padStart(2, "0");
+
+      if (!list.length) {
+        $("sentence-grid").innerHTML = `<div class="coaching-card" style="justify-content:center;color:#6c818a;">복습할 문장이 아직 없습니다.</div>`;
+        return;
+      }
+
+      const display = currentFilter === "all" ? list : list.slice(0, 6);
+      $("sentence-grid").innerHTML = display.map((item, idx) => {
+        const isActive = idx === currentIndex;
+        const isPrev = item._tag === "prev";
+        const isDone = statusMap[item.id] === "mastered";
+        const pct = isDone ? 100 : (statusMap[item.id] === "review" ? 45 : 20);
+        return `
+          <div class="s-card ${isActive ? "active" : ""} ${isPrev ? "prev-card" : ""} ${isDone ? "done" : ""}"
+               onclick="selectCard(${idx})">
+            <div>
+              <div class="s-card-tag">${item._retry ? "⚠ 내일 재도전" : (isPrev ? "🔁 전일 복습" : (currentFilter === "all" ? `#${item.id} · ${item.category}` : "✨ 오늘의 문장"))}</div>
+              <div class="s-card-eng">${item.eng}</div>
+              <div class="s-card-kor">${item.kor}</div>
+            </div>
+            <div class="s-card-foot">
+              <button class="mini-play" onclick="event.stopPropagation(); speakText('${item.eng.replace(/'/g, "\'")}', 0.95, 'en-US')">🔊</button>
+              <div class="mini-progress"><i style="width:${pct}%"></i></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.selectCard = (idx) => {
+      currentIndex = idx;
+      renderHomeGrid();
+      const item = getActiveList()[idx];
+      if (item) {
+        updateAnalyzeCard(item);
+        switchTab("analyze");
+      }
+    };
+
+    function updateAnalyzeCard(item) {
+      if (!item) return;
+      $("active-eng").textContent = item.eng;
+      $("active-kor").textContent = item.kor;
+      $("coaching-text").textContent = item.tip || "연음과 강세를 자연스럽게 이어 말해보세요.";
+    }
+
+    function setDial(score, label = "발음 정확도") {
+      const s = Math.max(0, Math.min(100, Math.round(score)));
+      $("score-dial").style.setProperty("--pct", s);
+      $("dial-score").innerHTML = `${s}<small>점</small>`;
+      $("dial-label").textContent = label;
+    }
+
+    function cleanWords(str) {
+      return str.toLowerCase().replace(/[^a-z0-9'\s]/g, "").trim().split(/\s+/).filter(Boolean);
+    }
+
+    function buildPronunciationFeedback(target, spoken) {
+      const tw = cleanWords(target);
+      const sw = cleanWords(spoken);
+      const missed = tw.filter((w) => !sw.includes(w));
+      const score = tw.length ? Math.round(((tw.length - missed.length) / tw.length) * 100) : 0;
+
+      if (!missed.length) {
+        return {
+          score, missed,
+          text: `완벽해요! (${score}점) 모든 단어가 또렷하게 인식되었습니다.`,
+          voice: `${score}점입니다. 놓친 단어 없이 아주 정확하게 발음하셨어요.`
+        };
+      }
+      const listStr = missed.join(", ");
+      return {
+        score, missed,
+        text: `지적된 단어: ${listStr} — 강세와 끝소리가 흐려져 인식이 약했습니다.`,
+        voice: `${score}점입니다. 지적된 발음은 ${listStr} 입니다. 강세와 끝소리를 천천히 구분해서 다시 발음해 보세요.`
+      };
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onloadend = () => resolve(String(r.result || "").split(",")[1] || "");
+        r.onerror = reject;
+        r.readAsDataURL(blob);
+      });
+    }
+
+    async function analyzeWithGeminiIfReady(target, audioBlob) {
+      if (!gasCfg.url || !audioBlob) return null;
+      try {
+        const audioBase64 = await blobToBase64(audioBlob);
+        const res = await fetch(gasCfg.url, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "analyzePronunciation",
+            token: gasCfg.token,
+            target,
+            audioBase64,
+            mimeType: audioBlob.type || "audio/webm"
+          })
+        });
+        const data = await res.json();
+        if (data.error) return null;
+        return {
+          score: Number(data.score || 0),
+          missed: data.missedWords || [],
+          text: data.feedback || "",
+          voice: data.voiceSummary || data.feedback || ""
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function startRec() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => { if (e.data.size) audioChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(audioChunks, { type: "audio/webm" });
+          if (recordedUrl) URL.revokeObjectURL(recordedUrl);
+          recordedUrl = URL.createObjectURL(blob);
+          stream.getTracks().forEach((t) => t.stop());
+        };
+        mediaRecorder.start();
+      } catch (e) {}
+    }
+
+    function stopRec() {
+      if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+    }
+
+    function listenOnceAsync() {
+      return new Promise((resolve) => {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR || !loopActive) return resolve("");
+        const rec = new SR();
+        rec.lang = "en-US";
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+        let done = false;
+        recognition = rec;
+        rec.onresult = (e) => { if (!done) { done = true; resolve(e.results[0][0].transcript); } };
+        rec.onerror = () => { if (!done) { done = true; resolve(""); } };
+        rec.onend = () => { if (!done) { done = true; resolve(""); } recognition = null; };
+        rec.start();
+      });
+    }
+
+    function stopAllLoops() {
+      loopActive = false;
+      driveActive = false;
+      window.speechSynthesis.cancel();
+      if (recognition) { try { recognition.stop(); } catch (e) {} recognition = null; }
+      stopRec();
+      $("btn-center-mic").classList.remove("recording");
+      if (wakeLock) { wakeLock.release(); wakeLock = null; }
+    }
+
+    async function runSpeakRound(item, roundLabel) {
+      const scores = [];
+      let lastAnalysis = null;
+
+      for (let i = 1; i <= SPEAK_REPEAT && loopActive; i++) {
+        $("btn-center-mic").classList.add("recording");
+        $("active-status").textContent = `🎤 ${roundLabel} (${i}/${SPEAK_REPEAT}) · 지금 말하세요!`;
+        startRec();
+        const spoken = await listenOnceAsync();
+        stopRec();
+        $("btn-center-mic").classList.remove("recording");
+        if (!loopActive) return { avg: 0, analysis: null };
+
+        if (spoken) {
+          lastAnalysis = buildPronunciationFeedback(item.eng, spoken);
+          scores.push(lastAnalysis.score);
+          setDial(lastAnalysis.score, `${roundLabel} ${i}/${SPEAK_REPEAT}`);
+          $("active-status").textContent = `${roundLabel} ${i}/${SPEAK_REPEAT} · ${lastAnalysis.score}점`;
+        } else {
+          $("active-status").textContent = `${roundLabel} ${i}/${SPEAK_REPEAT} · 인식 안 됨`;
+          await speakAsync("음성이 잘 들리지 않았어요. 다시 말해주세요.", "ko-KR", 1.0);
+        }
+        if (i < SPEAK_REPEAT) await waitMs(500);
+      }
+
+      if (audioChunks.length && gasCfg.url) {
+        const blob = new Blob(audioChunks, { type: "audio/webm" });
+        const aiResult = await analyzeWithGeminiIfReady(item.eng, blob);
+        if (aiResult) lastAnalysis = aiResult;
+      }
+
+      const avg = scores.length
+        ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
+        : (lastAnalysis ? lastAnalysis.score : 0);
+
+      return { avg, analysis: lastAnalysis };
+    }
+
+    async function processSentenceWith90Rule(item, prefixLabel = "") {
+      const rate = speedMode === "slow" ? 0.72 : 0.95;
+
+      // 1. 원어민 남성 발음 10회 반복 듣기
+      for (let i = 1; i <= LISTEN_REPEAT && loopActive; i++) {
+        $("active-status").textContent = `${prefixLabel}🔊 듣기 (${i} / ${LISTEN_REPEAT})`;
+        setDial((i / LISTEN_REPEAT) * 100, `듣기 ${i}/${LISTEN_REPEAT}`);
+        await speakAsync(item.eng, "en-US", rate);
+        if (!loopActive) return;
+        if (i < LISTEN_REPEAT) await waitMs(650);
+      }
+
+      // 2. 1차 5회 따라 말하기
+      const round1 = await runSpeakRound(item, `${prefixLabel}1차 말하기`);
+      if (!loopActive) return;
+
+      if (round1.analysis) {
+        $("coaching-text").textContent = round1.analysis.text;
+        await speakAsync(round1.analysis.voice, "ko-KR", 1.0);
+      }
+      setDial(round1.avg, "1차 평균");
+
+      if (round1.avg >= PASS_SCORE) {
+        statusMap[item.id] = "mastered";
+        clearRetry(item.id);
+        saveProgress();
+        renderHomeGrid();
+        await speakAsync(`평균 ${round1.avg}점으로 통과했습니다!`, "ko-KR", 1.0);
+        return;
+      }
+
+      // 3. 90점 미만 시 5회 추가 연습
+      await speakAsync(`평균 ${round1.avg}점으로 90점 미만입니다. 5번 더 연습해 볼게요.`, "ko-KR", 1.0);
+      await speakAsync(item.eng, "en-US", 0.85);
+
+      const round2 = await runSpeakRound(item, `${prefixLabel}추가 연습`);
+      if (!loopActive) return;
+
+      if (round2.analysis) {
+        $("coaching-text").textContent = round2.analysis.text;
+        await speakAsync(round2.analysis.voice, "ko-KR", 1.0);
+      }
+      setDial(round2.avg, "추가 평균");
+
+      // 4. 그래도 90점 미만이면 내일 다시 연습 예약
+      if (round2.avg >= PASS_SCORE) {
+        statusMap[item.id] = "mastered";
+        clearRetry(item.id);
+        saveProgress();
+        renderHomeGrid();
+        await speakAsync(`추가 연습 평균 ${round2.avg}점! 통과하셨습니다.`, "ko-KR", 1.0);
+      } else {
+        scheduleRetryTomorrow(item.id);
+        renderHomeGrid();
+        $("coaching-text").textContent = `추가 연습 ${round2.avg}점 · 내일 복습으로 자동 예약되었습니다.`;
+        await speakAsync(`추가 연습 평균 ${round2.avg}점으로 90점에 미치지 못했습니다. 내일 다시 연습할 수 있도록 복습 목록에 넣어두었습니다.`, "ko-KR", 1.0);
+      }
+    }
+
+    async function listenAndScore() {
+      if (loopActive) {
+        stopAllLoops();
+        $("active-status").textContent = "학습이 중지되었습니다.";
+        return;
+      }
+      const item = getActiveList()[currentIndex] || getDailyBundle().combined[0];
+      if (!item) return;
+      loopActive = true;
+      updateAnalyzeCard(item);
+      switchTab("analyze");
+      await processSentenceWith90Rule(item);
+      stopAllLoops();
+    }
+
+    async function runDriveMode() {
+      if (driveActive || loopActive) {
+        stopAllLoops();
+        $("active-status").textContent = "운전 모드가 종료되었습니다.";
+        return;
+      }
+      driveActive = true;
+      loopActive = true;
+      try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+
+      const list = getDailyBundle().combined;
+      await speakAsync("운전 모드를 시작합니다. 한 문장을 10번 들려드린 뒤 5번 따라 말해 주세요.", "ko-KR", 1.0);
+
+      for (let idx = 0; idx < list.length && driveActive; idx++) {
+        const item = list[idx];
+        updateAnalyzeCard(item);
+        const tag = item._retry ? "내일 예약 복습" : (item._tag === "prev" ? "전일 복습" : "오늘의 문장");
+        await speakAsync(`${tag}. ${item.kor}`, "ko-KR", 1.0);
+        if (!driveActive) break;
+        await processSentenceWith90Rule(item, `🚗 (${idx + 1}/${list.length}) `);
+      }
+
+      if (driveActive) {
+        $("active-status").textContent = "🎉 오늘의 핸즈프리 학습 완료!";
+        await speakAsync("오늘 학습을 모두 마쳤습니다. 안전 운전하세요!", "ko-KR", 1.0);
+      }
+      stopAllLoops();
+    }
+
+    function renderList(elId, items) {
+      $(elId).innerHTML = items.length
+        ? items.map((s) => `
+            <div class="list-card" onclick="speakText('${s.eng.replace(/'/g, "\'")}', 0.95, 'en-US')">
+              <div>
+                <div class="list-eng">${s.eng}</div>
+                <div class="list-kor">${s.kor}${retryQueue[s.id] ? ` · 재도전: ${retryQueue[s.id]}` : ""}</div>
+              </div>
+              ${statusMap[s.id] === "mastered" ? '<span class="badge-done">완료</span>' : statusMap[s.id] === "review" ? '<span class="badge-rev">복습</span>' : ''}
+            </div>`).join("")
+        : `<div class="coaching-card" style="justify-content:center;color:#6c818a;">저장된 문장이 없습니다.</div>`;
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+      $("view-home").classList.toggle("hidden", tab !== "home");
+      $("view-analyze").classList.toggle("hidden", tab !== "analyze");
+      $("view-review").classList.toggle("hidden", tab !== "review");
+      $("view-all").classList.toggle("hidden", tab !== "all");
+      if (tab === "review") renderList("review-list", ALL_SENTENCES.filter((s) => statusMap[s.id] === "review" || retryQueue[s.id]));
+      if (tab === "all") renderAllSentences();
+    }
+
+    document.querySelectorAll(".nav-tab").forEach((b) => b.onclick = () => switchTab(b.dataset.tab));
+    document.querySelectorAll(".shortcut-card").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll(".shortcut-card").forEach((x) => x.classList.toggle("active", x === b));
+        currentFilter = b.dataset.shortcut;
+        currentIndex = 0;
+        renderHomeGrid();
+      };
+    });
+    document.querySelectorAll(".f-pill").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll(".f-pill").forEach((x) => x.classList.toggle("active", x === b));
+        currentFilter = b.dataset.afilter;
+        currentIndex = 0;
+        updateAnalyzeCard(getActiveList()[0]);
+      };
+    });
+    document.querySelectorAll(".seg-item").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll(".seg-item").forEach((x) => x.classList.toggle("active", x === b));
+        speedMode = b.dataset.speed;
+        if (speedMode === "drive") runDriveMode();
+      };
+    });
+
+    $("btn-go-all").onclick = () => switchTab("all");
+    $("btn-back-home").onclick = () => { stopAllLoops(); switchTab("home"); };
+    $("btn-fab-mic").onclick = listenAndScore;
+    $("btn-center-mic").onclick = listenAndScore;
+    $("btn-play-voice").onclick = () => recordedUrl ? new Audio(recordedUrl).play() : showToast("아직 녹음된 음성이 없어요.");
+
+    const openCfg = () => {
+      $("input-gas-url").value = gasCfg.url || "";
+      $("input-gas-token").value = gasCfg.token || "";
+      $("settings-modal").classList.remove("hidden");
+    };
+    $("btn-open-settings").onclick = openCfg;
+    $("btn-open-settings-2").onclick = openCfg;
+    $("btn-close-settings").onclick = () => $("settings-modal").classList.add("hidden");
+    $("btn-save-settings").onclick = () => {
+      gasCfg = { url: $("input-gas-url").value.trim(), token: $("input-gas-token").value.trim() };
+      localStorage.setItem(GAS_KEY, JSON.stringify(gasCfg));
+      $("settings-modal").classList.add("hidden");
+      showToast("AI 설정이 저장되었습니다.");
+    };
+
+    let allViewMode = "category"; // category | daily
+    let allCatFilter = "ALL";
+    let dayPageLimit = 30;
+    const openGroups = new Set(["일상 필수", "Day 1"]);
+
+    function itemBadgeHtml(s) {
+      if (statusMap[s.id] === "mastered") return '<span class="badge-done">완료</span>';
+      if (statusMap[s.id] === "review") return '<span class="badge-rev">복습</span>';
+      return "";
+    }
+
+    function renderSentenceRowHtml(s) {
+      return `
+        <div class="list-card" onclick="speakText('${s.eng.replace(/'/g, "\'")}', 0.95, 'en-US')">
+          <div>
+            <div class="list-eng">#${s.id} · ${s.eng}</div>
+            <div class="list-kor">${s.kor}${retryQueue[s.id] ? ` · 재도전: ${retryQueue[s.id]}` : ""}</div>
+          </div>
+          ${itemBadgeHtml(s)}
+        </div>`;
+    }
+
+    window.toggleAllGroup = (key) => {
+      if (openGroups.has(key)) openGroups.delete(key);
+      else openGroups.add(key);
+      renderAllSentences();
+    };
+
+    window.setAllCatFilter = (cat) => {
+      allCatFilter = cat;
+      if (cat !== "ALL") openGroups.add(cat);
+      renderAllSentences();
+    };
+
+    window.loadMoreDays = () => {
+      dayPageLimit += 30;
+      renderAllSentences();
+    };
+
+    function renderAllSentences() {
+      document.querySelectorAll(".all-mode-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.allmode === allViewMode);
+      });
+
+      const chipsEl = $("all-cat-chips");
+      const listEl = $("all-list");
+
+      if (allViewMode === "category") {
+        const categories = [...new Set(ALL_SENTENCES.map((s) => s.category || "기타"))];
+        chipsEl.classList.remove("hidden");
+        chipsEl.innerHTML = [`<button class="all-cat-chip ${allCatFilter === "ALL" ? "active" : ""}" onclick="setAllCatFilter('ALL')">전체 (${ALL_SENTENCES.length})</button>`]
+          .concat(categories.map((c) => {
+            const cnt = ALL_SENTENCES.filter((s) => (s.category || "기타") === c).length;
+            return `<button class="all-cat-chip ${allCatFilter === c ? "active" : ""}" onclick="setAllCatFilter('${c}')">${c} (${cnt})</button>`;
+          })).join("");
+
+        const targetCats = allCatFilter === "ALL" ? categories : categories.filter((c) => c === allCatFilter);
+        listEl.innerHTML = targetCats.map((cat) => {
+          const items = ALL_SENTENCES.filter((s) => (s.category || "기타") === cat);
+          const doneCnt = items.filter((s) => statusMap[s.id] === "mastered").length;
+          const isOpen = openGroups.has(cat) || allCatFilter !== "ALL";
+          return `
+            <div class="group-block">
+              <button class="group-header" onclick="toggleAllGroup('${cat}')">
+                <span class="group-title">${isOpen ? "▾" : "▸"} ${cat}</span>
+                <span class="group-meta">완료 ${doneCnt} / ${items.length}</span>
+              </button>
+              ${isOpen ? `<div class="group-body">${items.map(renderSentenceRowHtml).join("")}</div>` : ""}
+            </div>`;
+        }).join("");
+      } else {
+        chipsEl.classList.add("hidden");
+        const totalDays = Math.ceil(ALL_SENTENCES.length / DAILY_COUNT);
+        const visibleDays = Math.min(totalDays, dayPageLimit);
+        let htmlOut = "";
+        for (let d = 1; d <= visibleDays; d++) {
+          const start = (d - 1) * DAILY_COUNT;
+          const items = ALL_SENTENCES.slice(start, start + DAILY_COUNT);
+          const doneCnt = items.filter((s) => statusMap[s.id] === "mastered").length;
+          const key = `Day ${d}`;
+          const isOpen = openGroups.has(key);
+          const catLabel = items[0] ? items[0].category : "";
+          htmlOut += `
+            <div class="group-block">
+              <button class="group-header" onclick="toggleAllGroup('${key}')">
+                <span class="group-title">${isOpen ? "▾" : "▸"} ${key} (${catLabel})</span>
+                <span class="group-meta">${doneCnt} / ${items.length}</span>
+              </button>
+              ${isOpen ? `<div class="group-body">${items.map(renderSentenceRowHtml).join("")}</div>` : ""}
+            </div>`;
+        }
+        if (visibleDays < totalDays) {
+          htmlOut += `<button class="day-more-btn" onclick="loadMoreDays()">다음 30일 더 보기 (${visibleDays} / ${totalDays}일)</button>`;
+        }
+        listEl.innerHTML = htmlOut;
+      }
+    }
+
+    document.querySelectorAll(".all-mode-btn").forEach((b) => {
+      b.onclick = () => {
+        allViewMode = b.dataset.allmode;
+        renderAllSentences();
+      };
+    });
+
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+    saveProgress();
+    renderHomeGrid();
+    updateAnalyzeCard(getActiveList()[0]);
+  </script>
+</body>
+</html>
