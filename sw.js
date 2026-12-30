@@ -1,6 +1,6 @@
-const CACHE = 'eng1000-v5';
+const CACHE = 'achim-english-v6';
 const ASSETS = [
-  './', './index.html', './css/style.css',
+  './', './index.html', './css/style.css', './assets/icon.png',
   './data/sentences.js', './data/sentences_01_part2.js',
   './data/sentences_02.js', './data/sentences_02_part2.js',
   './data/sentences_03.js', './data/sentences_03_part2.js',
