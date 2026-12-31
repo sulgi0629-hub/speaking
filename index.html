@@ -66,11 +66,20 @@
       <div class="active-sentence-box">
         <div id="active-eng" class="active-eng">I'm on my way.</div>
         <div id="active-kor" class="active-kor">지금 가는 중이야.</div>
-        <div id="active-status" class="active-status">마이크를 눌러 10회 듣고 5회 말하기 시작</div>
+        <div id="active-status" class="active-status">듣기 또는 녹음 버튼을 눌러 시작하세요</div>
       </div>
 
-      <div class="center-mic-wrap">
-        <button id="btn-center-mic" class="center-mic-btn" title="10회 듣기 → 5회 말하기">🎤</button>
+      <div class="dual-action-wrap">
+        <button id="btn-only-listen" class="dual-action-btn dual-listen-btn" title="10회 반복 듣기">
+          <span style="font-size:1.5rem;">🔊</span>
+          <span>10회 듣기</span>
+          <small>1.5초 간격</small>
+        </button>
+        <button id="btn-center-mic" class="dual-action-btn dual-record-btn" title="5회 따라 말하기">
+          <span style="font-size:1.5rem;">🎤</span>
+          <span>따라 말하기</span>
+          <small>알림음 후 5회 녹음</small>
+        </button>
       </div>
 
       <div class="dial-wrap">
@@ -192,7 +201,7 @@
     const DAILY_COUNT = 3;
     const LISTEN_REPEAT = 10; // 한 문장 10회 듣기
     const SPEAK_REPEAT = 5;   // 한 문장 5회 따라 말하기
-    const LISTEN_GAP_MS = 3000; // 듣기 사이 3초 여백
+    const LISTEN_GAP_MS = 1500; // 듣기 사이 1.5초 여백
     const SPEAK_GAP_MS = 1000;  // 말하기 회차 사이 1초 여백
     const PASS_SCORE = 90;    // 통과 기준 점수 90점
 
@@ -235,37 +244,69 @@
     }
 
     // 영어(남성 원어민) / 한글(밝고 또렷한 여성) 음성 자동 분리
+    let nativeVoicesCache = [];
+
+    async function loadNativeVoices() {
+      const nativeTTS = getCapPlugin("TextToSpeech");
+      if (!nativeTTS || typeof nativeTTS.getSupportedVoices !== "function") return [];
+      if (nativeVoicesCache.length) return nativeVoicesCache;
+      try {
+        const res = await nativeTTS.getSupportedVoices();
+        nativeVoicesCache = (res && Array.isArray(res.voices)) ? res.voices : [];
+      } catch (e) {
+        nativeVoicesCache = [];
+      }
+      return nativeVoicesCache;
+    }
+
+    function matchVoiceByGender(voices, lang) {
+      if (!voices || !voices.length) return null;
+      const isKo = lang.toLowerCase().startsWith("ko");
+      const matched = voices.filter((v) => {
+        const l = String(v.lang || "").toLowerCase();
+        return isKo ? l.startsWith("ko") : (l.startsWith("en-us") || l.startsWith("en"));
+      });
+      if (!matched.length) return null;
+
+      const maleRegex = /male|man|daniel|alex|david|mark|james|john|tom|george|arthur|en-us-x-iol|en-us-x-iom|en-us-x-tpd|en-us-x-tpf|남성|남자/i;
+      const femaleRegex = /female|woman|yuna|sora|jiyoung|heami|seoyeon|sunhi|ko-kr-x-ism|ko-kr-x-kod|여성|여자/i;
+      const targetRegex = isKo ? femaleRegex : maleRegex;
+
+      const preferred = matched.find((v) => {
+        const label = `${v.name || ""} ${v.voiceURI || ""} ${v.identifier || ""}`;
+        return targetRegex.test(label);
+      });
+      return preferred || matched[0];
+    }
+
     function pickVoice(lang) {
       if (!cachedVoices.length) loadVoices();
-      const isKo = lang.toLowerCase().startsWith("ko");
-      if (isKo) {
-        const koVoices = cachedVoices.filter((v) => v.lang.toLowerCase().startsWith("ko"));
-        const preferred = koVoices.find((v) =>
-          /female|woman|yuna|sora|jiyoung|heami|seoyeon|sunhi|여성|여자/i.test(v.name)
-        );
-        return preferred || koVoices[0] || null;
-      } else {
-        const enVoices = cachedVoices.filter((v) => v.lang.toLowerCase().startsWith("en-us") || v.lang.toLowerCase().startsWith("en"));
-        const preferred = enVoices.find((v) =>
-          /male|man|alex|daniel|fred|david|mark|google us english|aaron|guy|남성|남자/i.test(v.name)
-        );
-        return preferred || enVoices[0] || null;
-      }
+      return matchVoiceByGender(cachedVoices, lang);
     }
 
     async function speakText(text, rate = 0.95, lang = "en-US", onEnd = null) {
       const done = () => { if (onEnd) onEnd(); };
+      const isKo = lang.toLowerCase().startsWith("ko");
+      const pitchVal = isKo ? 1.12 : 0.85; // 한글 여성 밝은 톤 / 영어 남성 낮은 톤
       const nativeTTS = getCapPlugin("TextToSpeech");
+
       if (nativeTTS) {
         try {
-          await nativeTTS.speak({
+          const opts = {
             text: String(text || ""),
             lang: lang,
             rate: rate,
-            pitch: lang.toLowerCase().startsWith("ko") ? 1.08 : 0.92,
+            pitch: pitchVal,
             volume: 1.0,
             category: "ambient"
-          });
+          };
+          const nVoices = await loadNativeVoices();
+          const chosen = matchVoiceByGender(nVoices, lang);
+          if (chosen) {
+            const idx = nVoices.indexOf(chosen);
+            if (idx >= 0) opts.voice = idx;
+          }
+          await nativeTTS.speak(opts);
           done();
           return;
         } catch (e) {
@@ -284,7 +325,7 @@
         u.rate = rate;
         const v = pickVoice(lang);
         if (v) u.voice = v;
-        u.pitch = lang.toLowerCase().startsWith("ko") ? 1.08 : 0.92;
+        u.pitch = pitchVal;
         let finished = false;
         const finish = () => { if (!finished) { finished = true; done(); } };
         u.onend = finish;
@@ -555,12 +596,15 @@
               return "";
             }
           }
+          // 차량(안드로이드 오토) 및 블루투스 오디오 채널 전환 대기 (1.2초)
+          await waitMs(1200);
+          if (!loopActive) return "";
           const result = await nativeSR.start({
             language: "en-US",
             maxResults: 1,
             prompt: "영어로 따라 말해 주세요",
             partialResults: false,
-            popup: false
+            popup: true
           });
           if (result && result.matches && result.matches.length > 0) {
             return String(result.matches[0] || "");
@@ -613,11 +657,45 @@
       if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
     }
 
+    function playReadyBeep() {
+      return new Promise((resolve) => {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) { resolve(); return; }
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(880, ctx.currentTime); // '라' 맑은 알림음
+          gain.gain.setValueAtTime(0.001, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime);
+          osc.stop(ctx.currentTime + 0.26);
+          setTimeout(() => {
+            try { ctx.close(); } catch (e) {}
+            resolve();
+          }, 280);
+        } catch (e) {
+          resolve();
+        }
+      });
+    }
+
     async function runSpeakRound(item, roundLabel) {
       const scores = [];
       let lastAnalysis = null;
 
       for (let i = 1; i <= SPEAK_REPEAT && loopActive; i++) {
+        $("active-status").textContent = `🔔 준비... 잠시 후 녹음을 시작합니다 (${i}/${SPEAK_REPEAT})`;
+        // 짧은 알림음 + 안내 멘트 재생 후 녹음 시작
+        if (i === 1) {
+          await speakAsync("녹음을 시작합니다. 말씀하세요.", "ko-KR", 1.08);
+        }
+        await playReadyBeep();
+        if (!loopActive) return { avg: 0, analysis: null };
         $("btn-center-mic").classList.add("recording");
         $("active-status").textContent = `🎤 ${roundLabel} (${i}/${SPEAK_REPEAT}) · 지금 말하세요!`;
         startRec();
@@ -710,10 +788,11 @@
       }
     }
 
-    async function listenAndScore() {
+    // [분리 1] 듣기 전용 (10회 반복 · 1.5초 여백)
+    async function runListenOnly() {
       if (loopActive) {
         stopAllLoops();
-        $("active-status").textContent = "학습이 중지되었습니다.";
+        $("active-status").textContent = "듣기가 중지되었습니다.";
         return;
       }
       const item = getActiveList()[currentIndex] || getDailyBundle().combined[0];
@@ -721,21 +800,139 @@
       loopActive = true;
       updateAnalyzeCard(item);
       switchTab("analyze");
-      await processSentenceWith90Rule(item);
+      const rate = speedMode === "slow" ? 0.72 : 0.95;
+
+      for (let i = 1; i <= LISTEN_REPEAT && loopActive; i++) {
+        $("active-status").textContent = `🔊 듣기 (${i} / ${LISTEN_REPEAT}) · 1.5초 간격`;
+        setDial((i / LISTEN_REPEAT) * 100, `듣기 ${i}/${LISTEN_REPEAT}`);
+        await speakAsync(item.eng, "en-US", rate);
+        if (!loopActive) return;
+        if (i < LISTEN_REPEAT) await waitMs(LISTEN_GAP_MS);
+      }
+
+      if (loopActive) {
+        $("active-status").textContent = "✅ 10회 듣기 완료! 따라 말하기를 눌러 연습하세요.";
+      }
       stopAllLoops();
     }
 
-    async function runDriveMode() {
-      if (driveActive || loopActive) {
+    // [분리 2] 녹음(따라 말하기) 전용 (알림음 후 5회 → 90점 규칙)
+    async function listenAndScore() {
+      if (loopActive) {
         stopAllLoops();
-        $("active-status").textContent = "운전 모드가 종료되었습니다.";
+        $("active-status").textContent = "녹음이 중지되었습니다.";
         return;
       }
+      const item = getActiveList()[currentIndex] || getDailyBundle().combined[0];
+      if (!item) return;
+      loopActive = true;
+      updateAnalyzeCard(item);
+      switchTab("analyze");
+
+      const round1 = await runSpeakRound(item, "1차 말하기");
+      if (!loopActive) return;
+
+      if (round1.analysis) {
+        $("coaching-text").textContent = round1.analysis.text;
+        await speakAsync(round1.analysis.voice, "ko-KR", 1.0);
+      }
+      setDial(round1.avg, "1차 평균");
+
+      if (round1.avg >= PASS_SCORE) {
+        statusMap[item.id] = "mastered";
+        clearRetry(item.id);
+        saveProgress();
+        renderHomeGrid();
+        await speakAsync(`평균 ${round1.avg}점으로 통과했습니다!`, "ko-KR", 1.0);
+        stopAllLoops();
+        return;
+      }
+
+      await speakAsync(`평균 ${round1.avg}점으로 90점 미만입니다. 5번 더 연습해 볼게요.`, "ko-KR", 1.0);
+      const round2 = await runSpeakRound(item, "추가 연습");
+      if (!loopActive) return;
+
+      if (round2.analysis) {
+        $("coaching-text").textContent = round2.analysis.text;
+        await speakAsync(round2.analysis.voice, "ko-KR", 1.0);
+      }
+      setDial(round2.avg, "추가 평균");
+
+      if (round2.avg >= PASS_SCORE) {
+        statusMap[item.id] = "mastered";
+        clearRetry(item.id);
+        saveProgress();
+        renderHomeGrid();
+        await speakAsync(`추가 연습 평균 ${round2.avg}점! 통과하셨습니다.`, "ko-KR", 1.0);
+      } else {
+        scheduleRetryTomorrow(item.id);
+        renderHomeGrid();
+        $("coaching-text").textContent = `추가 연습 ${round2.avg}점 · 내일 복습으로 자동 예약되었습니다.`;
+        await speakAsync(`추가 연습 평균 ${round2.avg}점으로 90점에 미치지 못했습니다. 내일 다시 연습할 수 있도록 복습 목록에 넣어두었습니다.`, "ko-KR", 1.0);
+      }
+      stopAllLoops();
+    }
+
+    // wakeLock 1초 타임아웃 래퍼 (안드로이드 오토 연결 시 멈춤 방지)
+    function requestWakeLockWithTimeout(timeoutMs = 1000) {
+      return new Promise((resolve) => {
+        if (!("wakeLock" in navigator) || !navigator.wakeLock || typeof navigator.wakeLock.request !== "function") {
+          return resolve(null);
+        }
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) { settled = true; resolve(null); }
+        }, timeoutMs);
+        navigator.wakeLock.request("screen")
+          .then((lock) => {
+            clearTimeout(timer);
+            if (!settled) { settled = true; resolve(lock); }
+            else { try { lock.release(); } catch (e) {} }
+          })
+          .catch(() => {
+            clearTimeout(timer);
+            if (!settled) { settled = true; resolve(null); }
+          });
+      });
+    }
+
+    async function runDriveMode() {
+      if (driveActive) {
+        stopAllLoops();
+        $("active-status").textContent = "운전 모드가 종료되었습니다.";
+        showToast("운전 모드를 종료했습니다.");
+        return;
+      }
+
+      // 이전 잔여 상태 강제 초기화 (먹통/무반응 방지)
+      stopAllLoops();
       driveActive = true;
       loopActive = true;
-      try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+
+      // 즉시 화면 상태 갱신 및 분석 화면으로 전환
+      switchTab("analyze");
+      $("active-status").textContent = "🚗 운전 모드 시작 중...";
+      showToast("🚗 운전 모드 시작 중...");
+
+      // 1초 타임아웃이 적용된 wakeLock 요청 (응답 없어도 즉시 통과)
+      try {
+        wakeLock = await requestWakeLockWithTimeout(1000);
+      } catch (e) {
+        wakeLock = null;
+      }
+      if (!driveActive) return;
+
+      // 안드로이드 오토 오디오 포커스 전환 대기 (0.8초)
+      await waitMs(800);
+      if (!driveActive) return;
 
       const list = getDailyBundle().combined;
+      if (!list || !list.length) {
+        $("active-status").textContent = "학습할 문장이 없습니다.";
+        stopAllLoops();
+        return;
+      }
+
       await speakAsync("운전 모드를 시작합니다. 한 문장을 10번 들려드린 뒤 5번 따라 말해 주세요.", "ko-KR", 1.0);
 
       for (let idx = 0; idx < list.length && driveActive; idx++) {
@@ -805,6 +1002,7 @@
     $("btn-go-all").onclick = () => switchTab("all");
     $("btn-back-home").onclick = () => { stopAllLoops(); switchTab("home"); };
     $("btn-fab-mic").onclick = listenAndScore;
+    $("btn-only-listen").onclick = runListenOnly;
     $("btn-center-mic").onclick = listenAndScore;
     $("btn-play-voice").onclick = () => recordedUrl ? new Audio(recordedUrl).play() : showToast("아직 녹음된 음성이 없어요.");
 
