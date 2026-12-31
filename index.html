@@ -298,7 +298,7 @@
             rate: rate,
             pitch: pitchVal,
             volume: 1.0,
-            category: "ambient"
+            category: "playback"
           };
           const nVoices = await loadNativeVoices();
           const chosen = matchVoiceByGender(nVoices, lang);
@@ -698,9 +698,8 @@
         if (!loopActive) return { avg: 0, analysis: null };
         $("btn-center-mic").classList.add("recording");
         $("active-status").textContent = `🎤 ${roundLabel} (${i}/${SPEAK_REPEAT}) · 지금 말하세요!`;
-        startRec();
+        // 이중 마이크 충돌 방지: Google 음성 팝업(STT) 단독으로 마이크 점유
         const spoken = await listenOnceAsync();
-        stopRec();
         $("btn-center-mic").classList.remove("recording");
         if (!loopActive) return { avg: 0, analysis: null };
 
@@ -1124,6 +1123,16 @@
         allViewMode = b.dataset.allmode;
         renderAllSentences();
       };
+    });
+
+    // 앱이 백그라운드로 이동하거나 닫힐 때 마이크 및 음성 루프 즉시 해제 (제미나이 등 타 앱 충돌 방지)
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        stopAllLoops();
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      stopAllLoops();
     });
 
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});

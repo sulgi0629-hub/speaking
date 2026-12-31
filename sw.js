@@ -1,4 +1,4 @@
-const CACHE = 'achim-english-v11';
+const CACHE = 'achim-english-v13';
 const ASSETS = [
   './', './index.html', './css/style.css', './assets/icon.png',
   './data/sentences.js', './data/sentences_01_part2.js',
